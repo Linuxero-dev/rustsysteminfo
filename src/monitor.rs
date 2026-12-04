@@ -1,4 +1,5 @@
 use crate::cache::Cache;
+use crate::hwmon;
 use crate::ui::{bar, bold, dim, fit_width, human, pct_color, reset, spark};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -6,6 +7,7 @@ use crossterm::{
 };
 use std::fs;
 use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -156,14 +158,45 @@ fn cpu_usage(cache: &mut Cache) -> f64 {
 pub struct Monitor {
     sys: System,
     cpu: Vec<f64>,
+    /// Ficheros de temperatura (CPU, GPU, disco) y de uso de GPU, resueltos una vez.
+    files: Sensors,
+    live: Live,
+}
+
+struct Sensors {
+    temp: [Option<PathBuf>; 3],
+    gpu_busy: Option<PathBuf>,
+}
+
+/// Últimas lecturas de los sensores (°C y fracción de uso de la GPU).
+#[derive(Default)]
+struct Live {
+    temp: [Option<i64>; 3],
+    gpu_busy: Option<f64>,
 }
 
 impl Monitor {
     pub fn new(sys: System) -> Self {
-        Self {
+        let hw = Path::new("/sys/class/hwmon");
+        let files = Sensors {
+            temp: [&hwmon::CPU, &hwmon::GPU, &hwmon::DISK].map(|k| hwmon::sensor(hw, k)),
+            gpu_busy: hwmon::gpu_busy_file(Path::new("/sys/class/drm")),
+        };
+        let mut m = Self {
             sys,
             cpu: Vec::with_capacity(HISTORY),
-        }
+            files,
+            live: Live::default(),
+        };
+        m.read_sensors();
+        m
+    }
+
+    /// Relee los ficheros ya localizados (2 a 4 lecturas pequeñas de sysfs).
+    fn read_sensors(&mut self) {
+        let files = &self.files.temp;
+        self.live.temp = [0, 1, 2].map(|i| files[i].as_deref().and_then(hwmon::celsius));
+        self.live.gpu_busy = self.files.gpu_busy.as_deref().and_then(hwmon::gpu_busy);
     }
 
     pub fn sample(&mut self) {
@@ -171,6 +204,7 @@ impl Monitor {
         self.sys
             .refresh_cpu_specifics(CpuRefreshKind::new().with_cpu_usage());
         self.sys.refresh_memory();
+        self.read_sensors();
         if self.cpu.len() == HISTORY {
             self.cpu.remove(0);
         }
@@ -226,15 +260,30 @@ impl Monitor {
         } else {
             format!("{accent}{b}{:<4}{r} {d}desactivado{r}", "Swap")
         };
-        vec![
+        // Temperatura con color según el calor; sin sensor no se dibuja nada.
+        let temp = |c: Option<i64>| match c {
+            Some(c) => format!("{}{c}°C{r}", pct_color(c as f64)),
+            None => String::new(),
+        };
+        let [cpu_t, gpu_t, disk_t] = self.live.temp;
+        let mut out = vec![
             meter(
                 "CPU",
                 self.cpu.last().copied().unwrap_or(0.0),
-                spark(&self.cpu, 8),
+                format!("{} {}", spark(&self.cpu, 8), temp(cpu_t)),
             ),
             meter("RAM", frac(used, total), mem(used, total)),
             swap,
-        ]
+        ];
+        match (self.live.gpu_busy, gpu_t) {
+            (Some(f), t) => out.push(meter("GPU", f, temp(t))),
+            (None, Some(_)) => out.push(format!("{accent}{b}{:<4}{r} {}", "GPU", temp(gpu_t))),
+            (None, None) => {}
+        }
+        if disk_t.is_some() {
+            out.push(format!("{accent}{b}{:<4}{r} {}", "Disk", temp(disk_t)));
+        }
+        out
     }
 }
 

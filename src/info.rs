@@ -1,6 +1,6 @@
 use crate::cache::{self, Cache};
 use crate::ui::{clean, human};
-use crate::{drm, pkgver, proctree};
+use crate::{drm, hwmon, pkgver, proctree};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -731,42 +731,25 @@ fn drm_gpus() -> Option<Vec<String>> {
     (!v.is_empty()).then_some(v)
 }
 
-/// Temperatura de la CPU leída de `hwmon` (`root` es normalmente `/sys/class/hwmon`).
-fn cpu_temp_in(root: &Path) -> Option<String> {
-    const CHIPS: &[&str] = &["k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz"];
-    const LABELS: &[&str] = &["Tctl", "Tdie", "Package id 0", "CPU"];
-    let mut best: Option<(usize, i64)> = None;
-    for e in fs::read_dir(root).ok()?.flatten() {
-        let p = e.path();
-        let Some(rank) = read(p.join("name")).and_then(|n| CHIPS.iter().position(|c| *c == n))
-        else {
-            continue;
-        };
-        let labelled = (1..=8).find_map(|i| {
-            let label = read(p.join(format!("temp{i}_label")))?;
-            if LABELS.contains(&label.as_str()) {
-                read(p.join(format!("temp{i}_input")))
-            } else {
-                None
-            }
-        });
-        let raw = labelled.or_else(|| read(p.join("temp1_input")));
-        let Some(milli) = raw.and_then(|s| s.parse::<i64>().ok()) else {
-            continue;
-        };
-        if !(1..=150_000).contains(&milli) {
-            continue;
-        }
-        match best {
-            Some((r, _)) if r <= rank => {}
-            _ => best = Some((rank, milli)),
-        }
-    }
-    best.map(|(_, milli)| format!("{} °C", (milli as f64 / 1000.0).round() as i64))
+/// Temperaturas de CPU, GPU y disco desde `hwmon` (`root` es normalmente
+/// `/sys/class/hwmon`): `CPU 55 °C · GPU 48 °C · Disco 42 °C`.
+fn temps_in(root: &Path) -> Option<String> {
+    let parts: Vec<String> = [
+        ("CPU", &hwmon::CPU),
+        ("GPU", &hwmon::GPU),
+        ("Disco", &hwmon::DISK),
+    ]
+    .iter()
+    .filter_map(|(label, kind)| {
+        let c = hwmon::celsius(&hwmon::sensor(root, kind)?)?;
+        Some(format!("{label} {c} °C"))
+    })
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn cpu_temp() -> Option<String> {
-    cpu_temp_in(Path::new("/sys/class/hwmon"))
+fn temps() -> Option<String> {
+    temps_in(Path::new("/sys/class/hwmon"))
 }
 
 fn parse_ip(out: &str) -> Option<String> {
@@ -1117,7 +1100,7 @@ pub fn gather(sys: &System, hidden: &[String], cache: &mut Cache) -> Info {
             hidden,
             vec![
                 ("cpu", "CPU", show("cpu").then(|| cpu(sys)).flatten()),
-                ("temp", "Temp", show("temp").then(cpu_temp).flatten()),
+                ("temp", "Temp", show("temp").then(temps).flatten()),
                 ("gpu", "GPU", gpu),
                 (
                     "battery",
@@ -1247,7 +1230,7 @@ mod tests {
     }
 
     #[test]
-    fn cpu_temp_picks_the_cpu_sensor_and_rounds() {
+    fn temps_pick_each_sensor_and_round() {
         let root = env::temp_dir().join(format!("rsi-hwmon-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let put = |dir: &str, file: &str, txt: &str| {
@@ -1259,8 +1242,8 @@ mod tests {
         put("hwmon1", "name", "k10temp\n");
         put("hwmon1", "temp1_label", "Tctl\n");
         put("hwmon1", "temp1_input", "54500\n");
-        assert_eq!(cpu_temp_in(&root).as_deref(), Some("55 °C"));
-        assert_eq!(cpu_temp_in(&root.join("no-existe")), None);
+        assert_eq!(temps_in(&root).as_deref(), Some("CPU 55 °C · Disco 30 °C"));
+        assert_eq!(temps_in(&root.join("no-existe")), None);
         let _ = fs::remove_dir_all(&root);
     }
 

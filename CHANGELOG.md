@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.6.2] - 2026-12-04
+
+### Añadido
+- **Temperaturas en vivo** en el panel (se actualizan dos veces por segundo, con color según el calor): CPU junto a su medidor, y filas de GPU y disco cuando hay sensor. Se leen de `hwmon` buscando por nombre de chip, no por modelo: `k10temp`, `coretemp`, `zenpower` (CPU); `amdgpu`, `radeon`, `nouveau`, `xe`, `i915` (GPU); `nvme` y `drivetemp` (disco).
+- **Uso de la GPU en vivo** para AMD (`gpu_busy_percent`).
+- La fila `Temp` muestra ahora CPU, GPU y disco: `CPU 55 °C · GPU 48 °C · Disco 42 °C`.
+- Una GPU dormida (portátiles híbridos) no se lee, para no despertarla y gastar batería.
+
+### Limitaciones conocidas
+- El driver propietario de NVIDIA no expone `hwmon`: su temperatura aún no se muestra (llegará consultando `nvidia-smi` cada pocos segundos).
+- Los discos SATA y HDD solo tienen lectura si el kernel tiene cargado el módulo `drivetemp` (`sudo modprobe drivetemp`).
+- Probado con AMD y NVMe; Intel y `nouveau` están implementados pero sin probar en hardware real.
+
 ## [0.6.1] - 2026-11-19
 
 ### Añadido
@@ -129,6 +142,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Restos de líneas al cambiar entre layouts en el monitor en vivo.
 - Bloque de código sin cerrar en el README.
 
+[0.6.2]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.5.3...v0.5.4

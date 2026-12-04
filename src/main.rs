@@ -4,6 +4,7 @@ mod cli;
 mod completions;
 mod disks;
 mod drm;
+mod hwmon;
 mod info;
 mod json;
 mod logo;
