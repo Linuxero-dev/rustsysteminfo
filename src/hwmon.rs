@@ -33,9 +33,14 @@ fn text(p: impl AsRef<Path>) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-/// Una GPU en reposo profundo (D3cold) se despertaría al leerla: no se toca.
-fn awake(dir: &Path) -> bool {
-    text(dir.join("power/runtime_status")).map_or(true, |s| s == "active")
+/// Un dispositivo suspendido (p. ej. una GPU en D3cold) se despertaría al
+/// leerlo: no se toca. `unsupported` (sin gestión de energía, como muchos NVMe)
+/// y `active` son seguros.
+pub fn awake(dir: &Path) -> bool {
+    !matches!(
+        text(dir.join("power/runtime_status")).as_deref(),
+        Some("suspended" | "suspending")
+    )
 }
 
 /// Temperatura en °C (redondeada) del fichero `temp*_input`, o `None` si el
@@ -191,6 +196,8 @@ mod tests {
         put(&r, "hwmon0/device/power", "runtime_status", "active\n");
         let f = sensor(&r, &GPU).unwrap();
         assert_eq!(celsius(&f), Some(48));
+        put(&r, "hwmon0/device/power", "runtime_status", "unsupported\n");
+        assert_eq!(celsius(&f), Some(48)); // sin gestión de energía: seguro, como los NVMe
         put(&r, "hwmon0/device/power", "runtime_status", "suspended\n");
         assert_eq!(celsius(&f), None);
         let _ = fs::remove_dir_all(&r);

@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.6.4] - 2026-12-04
+
+### Corregido
+- **La temperatura del disco no aparecía en NVMe sin gestión de energía.** Se omitían los dispositivos cuyo `runtime_status` no fuera `active`, pero `unsupported` (sin suspensión) es seguro de leer. Ahora solo se omite lo que está `suspended` o `suspending`, para no despertar una GPU dormida.
+
+### Añadido
+- `rsi --report` incluye, por cada sensor de `hwmon`, su estado de energía y su temperatura, y por cada pantalla conectada si la consulta DRM funcionó y qué modo devolvió, frente al primer modo de sysfs.
+
 ## [0.6.3] - 2026-12-04
 
 ### Añadido
@@ -147,6 +155,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Restos de líneas al cambiar entre layouts en el monitor en vivo.
 - Bloque de código sin cerrar en el README.
 
+[0.6.4]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.0...v0.6.1

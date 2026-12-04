@@ -36,6 +36,63 @@ fn sysfs_names(dir: &str, file: &str) -> Vec<String> {
     v
 }
 
+fn hwmon_lines(root: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(root)
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| {
+                    let p = e.path();
+                    let n = info::read(p.join("name"))?;
+                    Some(format!(
+                        "{}: {n} | {} | {}",
+                        e.file_name().to_string_lossy(),
+                        info::read(p.join("device/power/runtime_status"))
+                            .unwrap_or_else(|| "-".into()),
+                        info::read(p.join("temp1_input")).unwrap_or_else(|| "-".into()),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Por cada conector conectado: si la consulta del modo activo por DRM funcionó
+/// y qué modo devolvió, frente al primer modo de sysfs (el preferido).
+fn display_lines(drm: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(drm)
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    let (card, port) = name.split_once('-')?;
+                    let p = e.path();
+                    if info::read(p.join("status"))? != "connected" {
+                        return None;
+                    }
+                    let id: Option<u32> =
+                        info::read(p.join("connector_id")).and_then(|s| s.parse().ok());
+                    let active = id.and_then(|id| crate::drm::active_mode(card, id));
+                    let first = info::read(p.join("modes"))
+                        .and_then(|m| m.lines().next().map(String::from))
+                        .unwrap_or_else(|| "-".into());
+                    Some(format!(
+                        "{port}: connector_id={} drm={} sysfs_primer_modo={first}",
+                        id.map_or("?".into(), |i| i.to_string()),
+                        active.map_or("sin datos (se usa el EDID)".into(), |m| format!(
+                            "{}x{}@{}Hz",
+                            m.width, m.height, m.hz
+                        )),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
 fn gpus() -> Vec<String> {
     let mut v: Vec<String> = fs::read_dir("/sys/class/drm")
         .map(|d| {
@@ -123,8 +180,12 @@ pub fn render(info: &Info) -> String {
         }
     }
 
-    section(&mut o, "hwmon");
-    for l in sysfs_names("/sys/class/hwmon", "name") {
+    section(&mut o, "hwmon (nombre | gestión de energía | temp1_input)");
+    for l in hwmon_lines(Path::new("/sys/class/hwmon")) {
+        let _ = writeln!(o, "{l}");
+    }
+    section(&mut o, "Pantallas (DRM)");
+    for l in display_lines(Path::new("/sys/class/drm")) {
         let _ = writeln!(o, "{l}");
     }
     section(&mut o, "power_supply");
