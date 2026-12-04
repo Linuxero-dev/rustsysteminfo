@@ -50,7 +50,7 @@ Otras formas:
 curl -sSL https://raw.githubusercontent.com/Linuxero-dev/rustsysteminfo/main/install.sh | sh -s -- --local
 
 # una versión concreta
-curl -sSL https://raw.githubusercontent.com/Linuxero-dev/rustsysteminfo/main/install.sh | RSI_VERSION=v0.6.2 sh
+curl -sSL https://raw.githubusercontent.com/Linuxero-dev/rustsysteminfo/main/install.sh | RSI_VERSION=v0.6.3 sh
 
 # desinstalar
 curl -sSL https://raw.githubusercontent.com/Linuxero-dev/rustsysteminfo/main/install.sh | sh -s -- --uninstall
@@ -63,7 +63,7 @@ El instalador comprueba siempre el SHA256 y, si tienes la CLI `gh`, también la 
 Descarga el `.deb` de tu arquitectura desde [Releases](https://github.com/Linuxero-dev/rustsysteminfo/releases/latest) (`amd64` para PCs normales, `arm64` para ARM) e instálalo con `apt`, que resuelve todo y permite desinstalar con `sudo apt remove rustsysteminfo`:
 
 ```sh
-sudo apt install ./rustsysteminfo_0.6.2_amd64.deb
+sudo apt install ./rustsysteminfo_0.6.3_amd64.deb
 ```
 
 Instala `rsi` en `/usr/bin`, con la página de manual y el completado de bash, zsh y fish. Es estático: no depende de ningún otro paquete.
@@ -74,10 +74,10 @@ Descarga el `.rpm` de tu arquitectura desde [Releases](https://github.com/Linuxe
 
 ```sh
 # Fedora, RHEL y derivadas
-sudo dnf install ./rustsysteminfo-0.6.2-1.x86_64.rpm
+sudo dnf install ./rustsysteminfo-0.6.3-1.x86_64.rpm
 
 # openSUSE
-sudo zypper install --allow-unsigned-rpm ./rustsysteminfo-0.6.2-1.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./rustsysteminfo-0.6.3-1.x86_64.rpm
 ```
 
 Se desinstala con `sudo dnf remove rustsysteminfo` o `sudo zypper remove rustsysteminfo`.

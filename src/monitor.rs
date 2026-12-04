@@ -166,6 +166,8 @@ pub struct Monitor {
 struct Sensors {
     temp: [Option<PathBuf>; 3],
     gpu_busy: Option<PathBuf>,
+    /// Carpeta `hwmon` de la GPU (frecuencia y consumo).
+    gpu_dir: Option<PathBuf>,
 }
 
 /// Últimas lecturas de los sensores (°C y fracción de uso de la GPU).
@@ -173,13 +175,20 @@ struct Sensors {
 struct Live {
     temp: [Option<i64>; 3],
     gpu_busy: Option<f64>,
+    gpu_mhz: Option<u32>,
+    gpu_watts: Option<f64>,
 }
 
 impl Monitor {
     pub fn new(sys: System) -> Self {
         let hw = Path::new("/sys/class/hwmon");
+        let temp = [&hwmon::CPU, &hwmon::GPU, &hwmon::DISK].map(|k| hwmon::sensor(hw, k));
         let files = Sensors {
-            temp: [&hwmon::CPU, &hwmon::GPU, &hwmon::DISK].map(|k| hwmon::sensor(hw, k)),
+            gpu_dir: temp[1]
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf),
+            temp,
             gpu_busy: hwmon::gpu_busy_file(Path::new("/sys/class/drm")),
         };
         let mut m = Self {
@@ -197,6 +206,9 @@ impl Monitor {
         let files = &self.files.temp;
         self.live.temp = [0, 1, 2].map(|i| files[i].as_deref().and_then(hwmon::celsius));
         self.live.gpu_busy = self.files.gpu_busy.as_deref().and_then(hwmon::gpu_busy);
+        let dir = self.files.gpu_dir.as_deref();
+        self.live.gpu_mhz = dir.and_then(hwmon::gpu_mhz);
+        self.live.gpu_watts = dir.and_then(hwmon::gpu_watts);
     }
 
     pub fn sample(&mut self) {
@@ -275,10 +287,20 @@ impl Monitor {
             meter("RAM", frac(used, total), mem(used, total)),
             swap,
         ];
-        match (self.live.gpu_busy, gpu_t) {
-            (Some(f), t) => out.push(meter("GPU", f, temp(t))),
-            (None, Some(_)) => out.push(format!("{accent}{b}{:<4}{r} {}", "GPU", temp(gpu_t))),
-            (None, None) => {}
+        // Temperatura, frecuencia y consumo de la GPU: los que haya.
+        let mut gpu_tail = vec![temp(gpu_t)];
+        if let Some(mhz) = self.live.gpu_mhz {
+            gpu_tail.push(format!("{d}{mhz}MHz{r}"));
+        }
+        if let Some(w) = self.live.gpu_watts {
+            gpu_tail.push(format!("{d}{w:.0}W{r}"));
+        }
+        gpu_tail.retain(|t| !t.is_empty());
+        let gpu_tail = gpu_tail.join(" ");
+        match (self.live.gpu_busy, gpu_tail.is_empty()) {
+            (Some(f), _) => out.push(meter("GPU", f, gpu_tail)),
+            (None, false) => out.push(format!("{accent}{b}{:<4}{r} {gpu_tail}", "GPU")),
+            (None, true) => {}
         }
         if disk_t.is_some() {
             out.push(format!("{accent}{b}{:<4}{r} {}", "Disk", temp(disk_t)));

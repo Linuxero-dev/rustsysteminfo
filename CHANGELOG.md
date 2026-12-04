@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.6.3] - 2026-12-04
+
+### Añadido
+- La fila de la GPU muestra también la **frecuencia del núcleo** (`freq1_input` de `hwmon`, p. ej. `400MHz`) y el **consumo** (`power1_average`/`power1_input`) cuando el driver los expone. Sirve para ver la carga de vídeo, que `gpu_busy_percent` no refleja: ese porcentaje mide solo el motor gráfico y el decodificador de vídeo va aparte.
+
 ## [0.6.2] - 2026-12-04
 
 ### Añadido
@@ -142,6 +147,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Restos de líneas al cambiar entre layouts en el monitor en vivo.
 - Bloque de código sin cerrar en el README.
 
+[0.6.3]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Linuxero-dev/rustsysteminfo/compare/v0.5.4...v0.6.0

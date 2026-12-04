@@ -80,6 +80,31 @@ pub fn sensor(root: &Path, kind: &Kind) -> Option<PathBuf> {
     best.map(|(_, f)| f)
 }
 
+/// Frecuencia del núcleo de la GPU en MHz (`freq1_input`, solo si su etiqueta
+/// es `sclk`, como en `amdgpu`). `hwmon` es la carpeta del chip.
+pub fn gpu_mhz(hwmon: &Path) -> Option<u32> {
+    if !awake(&hwmon.join("device")) || text(hwmon.join("freq1_label"))? != "sclk" {
+        return None;
+    }
+    let hz: u64 = text(hwmon.join("freq1_input"))?.parse().ok()?;
+    let mhz = (hz + 500_000) / 1_000_000;
+    (1..=10_000).contains(&mhz).then_some(mhz as u32)
+}
+
+/// Consumo de la GPU en vatios (`power1_average` o `power1_input`, en µW).
+pub fn gpu_watts(hwmon: &Path) -> Option<f64> {
+    if !awake(&hwmon.join("device")) {
+        return None;
+    }
+    let uw: f64 = ["power1_average", "power1_input"]
+        .iter()
+        .find_map(|f| text(hwmon.join(f)))?
+        .parse()
+        .ok()?;
+    let w = uw / 1_000_000.0;
+    (w > 0.0 && w < 2000.0).then_some(w)
+}
+
 /// Fichero `gpu_busy_percent` (AMD) de la primera tarjeta que lo expone.
 pub fn gpu_busy_file(drm: &Path) -> Option<PathBuf> {
     let mut cards: Vec<_> = fs::read_dir(drm).ok()?.flatten().collect();
@@ -168,6 +193,24 @@ mod tests {
         assert_eq!(celsius(&f), Some(48));
         put(&r, "hwmon0/device/power", "runtime_status", "suspended\n");
         assert_eq!(celsius(&f), None);
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn gpu_clock_and_power_are_optional_and_validated() {
+        let r = root("clock");
+        put(&r, "hwmon7", "freq1_label", "sclk\n");
+        put(&r, "hwmon7", "freq1_input", "400000000\n");
+        let d = r.join("hwmon7");
+        assert_eq!(gpu_mhz(&d), Some(400));
+        assert_eq!(gpu_watts(&d), None); // como en las APU sin sensor de consumo
+        put(&r, "hwmon7", "power1_average", "15200000\n");
+        assert_eq!(gpu_watts(&d).map(|w| w.round()), Some(15.0));
+        put(&r, "hwmon7", "freq1_label", "mclk\n");
+        assert_eq!(gpu_mhz(&d), None);
+        put(&r, "hwmon7", "freq1_label", "sclk\n");
+        put(&r, "hwmon7/device/power", "runtime_status", "suspended\n");
+        assert_eq!((gpu_mhz(&d), gpu_watts(&d)), (None, None));
         let _ = fs::remove_dir_all(&r);
     }
 
